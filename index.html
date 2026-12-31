@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Countdown to 2027</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#fff6e5;--gold:#ffc857;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#000 linear-gradient(#000,#0e1636);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;text-align:center;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:manipulation}
+main{position:relative;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:1.4rem;padding:calc(6vh + env(safe-area-inset-top,0px)) 1rem 0}
+input,button{pointer-events:auto;font:inherit;padding:.55rem 1.1rem;border-radius:99px;border:2px solid var(--gold);background:#000a;color:var(--ink)}
+input{width:min(100%,20rem);text-align:center}
+button{cursor:pointer}
+h1{margin:0;font-size:clamp(2rem,8vw,4.5rem);color:var(--gold);line-height:1.15;text-shadow:0 0 24px #ffc85780}
+#clock{display:flex;gap:clamp(.8rem,4vw,2.5rem)}
+b{display:block;font-size:clamp(2.6rem,12vw,6.5rem);font-variant-numeric:tabular-nums;line-height:1.1}
+#big{font-size:clamp(8rem,min(45vw,40vh),18rem);font-weight:800;line-height:1;animation:pop .6s ease-out}
+@keyframes pop{from{transform:scale(1.35);color:var(--gold)}}
+#wish{margin:0;max-width:100%;font-size:clamp(1.3rem,6vw,2.4rem);overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){#big{animation:none}}
+</style>
+</head>
+<body>
+<canvas></canvas>
+<main>
+<h1 id="title">Countdown to 2027</h1>
+<div id="clock">
+<div><b id="d">0</b>days</div><div><b id="h">00</b>hours</div><div><b id="m">00</b>min</div><div><b id="s">00</b>sec</div>
+</div>
+<div id="big" hidden></div>
+<p id="wish" hidden></p>
+<input id="msg" maxlength="60" placeholder="Type your midnight wish" aria-label="Your midnight wish">
+<div class="row">
+<button id="sound">Turn sound on</button>
+<button id="preview">Preview last 10 seconds</button>
+</div>
+</main>
+<script>
+// ---------- Countdown ----------
+const $ = id => document.getElementById(id);
+const newYear = new Date(2027, 0, 1).getTime(); // midnight on your device
+let target = newYear, party = false, audio = null;
+
+try { $('msg').value = localStorage.getItem('wish') || ''; } catch {}
+$('msg').oninput = () => { try { localStorage.setItem('wish', $('msg').value); } catch {} };
+
+function update() {
+  const left = Math.max(0, Math.ceil((target - Date.now()) / 1000));
+  const final = left > 0 && left <= 10;
+  party = left === 0;
+  const pad = n => String(n).padStart(2, '0');
+  $('d').textContent = Math.floor(left / 86400);
+  $('h').textContent = pad(Math.floor(left / 3600) % 24);
+  $('m').textContent = pad(Math.floor(left / 60) % 60);
+  $('s').textContent = pad(left % 60);
+  $('title').textContent = party ? 'Happy New Year 2027! 🎉' : 'Countdown to 2027';
+  $('clock').hidden = party || final;
+  $('msg').hidden = party || final;
+  $('wish').textContent = $('msg').value;
+  $('wish').hidden = !party || !$('msg').value;
+  $('big').hidden = !final;
+  if (final && $('big').textContent !== String(left)) {
+    $('big').textContent = left;
+    $('big').style.animation = 'none';
+    void $('big').offsetWidth; // restarts the pop animation
+    $('big').style.animation = '';
+    beep(left === 1 ? 1320 : 880);
+  }
+}
+$('preview').onclick = () => {
+  const previewing = target !== newYear;
+  target = previewing ? newYear : Date.now() + 10000;
+  $('preview').textContent = previewing ? 'Preview last 10 seconds' : 'Back to countdown';
+  update();
+};
+
+// ---------- Sound (made by the browser, no files) ----------
+$('sound').onclick = () => {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (audio) { audio.close(); audio = null; }
+  else if (Audio) { audio = new Audio(); audio.resume(); beep(660); }
+  $('sound').textContent = audio ? 'Turn sound off' : 'Turn sound on';
+};
+function beep(pitch) {
+  if (!audio) return;
+  const tone = audio.createOscillator(), volume = audio.createGain(), now = audio.currentTime;
+  tone.frequency.value = pitch;
+  volume.gain.setValueAtTime(.15, now);
+  volume.gain.exponentialRampToValueAtTime(.001, now + .2);
+  tone.connect(volume).connect(audio.destination);
+  tone.start(now);
+  tone.stop(now + .2);
+}
+function boom() {
+  if (!audio) return;
+  const length = Math.floor(audio.sampleRate * .8);
+  const buffer = audio.createBuffer(1, length, audio.sampleRate), data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 4 * .6;
+  const noise = audio.createBufferSource(), low = audio.createBiquadFilter();
+  noise.buffer = buffer;
+  low.type = 'lowpass';
+  low.frequency.value = 500 + Math.random() * 700;
+  noise.connect(low).connect(audio.destination);
+  noise.start();
+}
+
+// ---------- Dark city ----------
+const c = document.querySelector('canvas'), x = c.getContext('2d');
+const town = document.createElement('canvas'), t = town.getContext('2d');
+let W, H;
+function buildings(min, range, color, lit) {
+  for (let bx = -10; bx < W; ) {
+    const w = 36 + Math.random() * 44, h = H * (min + Math.random() * range);
+    t.fillStyle = color;
+    t.fillRect(bx, H - h, w, h);
+    t.fillStyle = '#8a7234';
+    for (let y = H - h + 10; y < H - 8; y += 16)
+      for (let wx = bx + 7; wx < bx + w - 10; wx += 13)
+        if (Math.random() < lit) t.fillRect(wx, y, 5, 7);
+    bx += w + 2;
+  }
+}
+function size() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  for (const cv of [c, town]) {
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  buildings(.16, .18, '#0d1228', 0);
+  buildings(.07, .16, '#020308', .18);
+}
+addEventListener('resize', size);
+size();
+
+// ---------- Fireworks ----------
+const kinds = ['willow', 'peony', 'ring', 'heart'];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let rockets = [], sparks = [], last = 0;
+
+function launch(tx, ty) {
+  rockets.push({ x: tx ?? W * (.1 + Math.random() * .8), y: H,
+    top: ty ?? H * (.1 + Math.random() * .4), tapped: tx !== undefined });
+}
+c.onpointerdown = e => launch(e.clientX, e.clientY);
+
+function explode(px, py) {
+  const kind = kinds[Math.floor(Math.random() * kinds.length)];
+  const hue = kind === 'willow' ? 42 : kind === 'heart' ? 340 : Math.random() * 360;
+  for (let i = 0; i < 90; i++) {
+    const a = i / 90 * Math.PI * 2;
+    const v = kind === 'ring' ? 4 : Math.random() * 4 + .5;
+    let vx = Math.cos(a) * v, vy = Math.sin(a) * v;
+    if (kind === 'heart') {
+      vx = Math.sin(a) ** 3 * 4;
+      vy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 4;
+    }
+    sparks.push({ x: px, y: py, vx, vy, hue, life: 1,
+      fade: kind === 'willow' ? .007 : .014, fall: kind === 'willow' ? .05 : .02 });
+  }
+}
+function dot(px, py, r, color) {
+  x.fillStyle = color;
+  x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
+}
+function draw(now) {
+  // fade the last frame so sparks leave trails
+  x.globalCompositeOperation = 'destination-out';
+  x.fillStyle = 'rgba(0,0,0,.25)';
+  x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'lighter';
+  if (!calm && now - last > (party ? 250 : 1400)) { launch(); last = now; }
+  rockets = rockets.filter(r => {
+    r.y -= H * .013;
+    dot(r.x, r.y, 2.5, '#ffe9b0');
+    if (r.y > r.top) return true;
+    explode(r.x, r.y);
+    if (party || r.tapped) boom();
+    return false;
+  });
+  sparks = sparks.filter(p => (p.life -= p.fade) > 0);
+  for (const p of sparks) {
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= .97; p.vy = p.vy * .97 + p.fall;
+    dot(p.x, p.y, 1.8, `hsla(${p.hue},100%,65%,${p.life})`);
+  }
+  x.globalCompositeOperation = 'source-over';
+  x.drawImage(town, 0, 0, W, H);
+  requestAnimationFrame(draw);
+}
+
+update();
+setInterval(update, 100);
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
